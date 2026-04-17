@@ -19,9 +19,12 @@ classifiers = [
 ]
 dependencies = ["fasttext-wheel", "numpy<2"]
 
+[project.optional-dependencies]
+xlm-roberta = ["transformers>=4.30", "torch"]
+
 [project.urls]
-Repository = "https://github.com/your-username/lang-word-detector"
-Issues = "https://github.com/your-username/lang-word-detector/issues"
+Repository = "https://github.com/gans/lang-word-detector"
+Issues = "https://github.com/gans/lang-word-detector/issues"
 
 [tool.setuptools.packages.find]
 where = ["."]

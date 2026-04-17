@@ -1,10 +1,6 @@
 import re
-from pathlib import Path
-import fasttext
-import fasttext.util
-fasttext.FastText.eprint = lambda x: None
-
-_MODEL_PATH = Path(__file__).parent / "lid.176.bin"
+from typing import Literal
+from lang_detector import _fasttext, _xlmroberta
 
 EXTENSION_TO_LANG = {
     "pt-br": "pt", "pt":    "pt",
@@ -27,30 +23,25 @@ EXTENSION_TO_LANG = {
     "no":    "no", "nb":    "no",
 }
 
-_model = None
-
-
-def _get_model() -> fasttext.FastText._FastText:
-    global _model
-    if _model is None:
-        if not _MODEL_PATH.exists():
-            raise FileNotFoundError(
-                f"fastText model not found at {_MODEL_PATH}.\n"
-                "Download it with:\n"
-                "  curl -L https://dl.fbaipublicfiles.com/fasttext/supervised-models/lid.176.bin -o lid.176.bin\n"
-                f"and place it in {_MODEL_PATH.parent}"
-            )
-        _model = fasttext.load_model(str(_MODEL_PATH))
-    return _model
+Backend = Literal["fasttext", "xlm-roberta"]
 
 
 def _clean(token: str) -> str:
     return re.sub(r"^[^\w]+|[^\w]+$", "", token, flags=re.UNICODE)
 
 
+def _predict(text: str, backend: Backend) -> tuple[str, float]:
+    if backend == "fasttext":
+        return _fasttext.predict(text)
+    if backend == "xlm-roberta":
+        return _xlmroberta.predict(text)
+    raise ValueError(f"Unknown backend '{backend}'. Choose 'fasttext' or 'xlm-roberta'.")
+
+
 def detect_foreign_words(
     text: str,
     extension: str,
+    backend: Backend = "fasttext",
     confidence_threshold: float = 0.80,
     min_word_length: int = 4,
 ) -> list[dict]:
@@ -61,6 +52,8 @@ def detect_foreign_words(
     ----------
     text                 : string to analyze
     extension            : file language tag, e.g. "pt-br", "en", "es"
+    backend              : "fasttext" (default, fast, 176 langs) or
+                           "xlm-roberta" (slower, more accurate, 20 langs)
     confidence_threshold : minimum confidence to flag a word (0–1), default 0.80
     min_word_length      : skip words shorter than this to reduce noise, default 4
 
@@ -76,17 +69,19 @@ def detect_foreign_words(
             f"Supported: {', '.join(EXTENSION_TO_LANG)}"
         )
 
-    model = _get_model()
+    if backend == "xlm-roberta" and expected_lang not in _xlmroberta.SUPPORTED_LANGS:
+        raise ValueError(
+            f"Language '{expected_lang}' is not supported by the xlm-roberta backend. "
+            f"Supported: {', '.join(sorted(_xlmroberta.SUPPORTED_LANGS))}. "
+            "Use backend='fasttext' instead."
+        )
+
     tokens = text.split()
     flagged: dict[str, dict] = {}
 
-    # Check the full string first — fastText is far more accurate on sentences
-    full_labels, full_probs = model.predict(text, k=1)
-    full_lang = full_labels[0].replace("__label__", "")
-    full_confidence = float(full_probs[0])
+    full_lang, full_confidence = _predict(text, backend)
 
     if full_lang != expected_lang and full_confidence >= confidence_threshold:
-        # Entire string is in the wrong language — flag every meaningful word
         for token in tokens:
             word = _clean(token)
             if not word or len(word) < min_word_length:
@@ -98,23 +93,20 @@ def detect_foreign_words(
                 "confidence": round(full_confidence, 3),
             }
     else:
-        # Mixed string — check word by word to find foreign outliers
         for token in tokens:
             word = _clean(token)
             if not word or len(word) < min_word_length:
                 continue
 
-            labels, probs = model.predict(word, k=1)
-            detected_lang = labels[0].replace("__label__", "")
-            confidence = float(probs[0])
+            word_lang, word_confidence = _predict(word, backend)
 
-            if detected_lang != expected_lang and confidence >= confidence_threshold:
+            if word_lang != expected_lang and word_confidence >= confidence_threshold:
                 key = word.lower()
-                if key not in flagged or confidence > flagged[key]["confidence"]:
+                if key not in flagged or word_confidence > flagged[key]["confidence"]:
                     flagged[key] = {
                         "word": word,
-                        "detected_lang": detected_lang,
-                        "confidence": round(confidence, 3),
+                        "detected_lang": word_lang,
+                        "confidence": round(word_confidence, 3),
                     }
 
     return list(flagged.values())
