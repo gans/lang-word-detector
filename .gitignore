@@ -1,3 +1,6 @@
+# fastText model (large binary, download separately)
+*.bin
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
