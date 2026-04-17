@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lang-detector"
+version = "0.1.0"
+description = "Detect words from the wrong language inside localization files"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+keywords = ["i18n", "localization", "language-detection", "fasttext", "nlp"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: Apache Software License",
+    "Operating System :: OS Independent",
+    "Topic :: Software Development :: Internationalization",
+    "Topic :: Text Processing :: Linguistic",
+]
+dependencies = ["fasttext-wheel", "numpy<2"]
+
+[project.urls]
+Repository = "https://github.com/your-username/lang-word-detector"
+Issues = "https://github.com/your-username/lang-word-detector/issues"
+
+[tool.setuptools.packages.find]
+where = ["."]
